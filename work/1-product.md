@@ -1,28 +1,45 @@
-# Chặng 1 · Hiểu sản phẩm
+# Chặng 1: Hiểu sản phẩm
 
 ## Bản đồ dấu vết (Bước 1)
 
+Khi dùng thử trực tiếp bản live trên `preclass-online.com` (module `D01: AI & LLM Foundation`, phần 1 `AI là gì, và vì sao đến giờ mới bùng nổ`), các thao tác của người học ánh xạ sang bộ dữ liệu xuất ngày 30/11/2026 như sau (đối chiếu với [data-dictionary.md](../docs/data-dictionary.md)):
+
 | Bước bạn làm | File và sự kiện | Cột quan trọng | Dấu vết này nói được gì, không nói được gì |
-|---|---|---|---|
-| | | | |
+| :--- | :--- | :--- | :--- |
+| 1. Vào **Lớp học AI**, mở và xem bài giảng video/slide | `02_app_sessions.csv` (`session_started`, `view_opened` với `man_hinh = classroom`); `04_video_events.csv` (`video_opened`, `video_segments_flushed`, `video_seeked`, `video_ended`) | `thiet_bi`, `video`, `ngay_hoc`, `mo_tu_giay`, `cac_doan_da_xem`, `ly_do_ghi`, `so_lan_dung`, `so_lan_chuyen_tab`, `toc_do_phat` | **Nói được:** thiết bị, thời điểm mở, đoạn giây đã phát và số lần chuyển tab/tua. **Không nói được (dễ nói sai):** có 40,4% cặp `(ma_hv, video)` phát sinh `video_opened` nhưng `cac_doan_da_xem` bằng 0 giây (mở trang không bấm phát); `video_ended` vẫn nổ nếu người học tua thẳng về giây cuối; log không biết người học có thật sự tập trung hay mở tab để đó. |
+| 2. Gặp và trả lời câu hỏi bật lên giữa video | `04_video_events.csv` (chỉ có `video_seeked` với `tua_qua_cau_hoi = 1` nếu tua qua); `05_tutor_chat.csv` (chỉ ghi nếu hỏi AI khi làm bài) | `tua_qua_cau_hoi` (file 04); `dang_lam_bai`, `lan_hoi_thu_ve_cung_cau` (file 05) | **Nói được:** có tua vượt qua câu hỏi hay không, hoặc có hỏi AI trong lúc đang/đã làm bài. **Không nói được:** data xuất ngày 30/11 **không có bảng riêng ghi câu trả lời quiz giữa video và kết quả đúng/sai**; người học làm đúng và đi tiếp không để lại dấu vết kiểm chứng hiểu bài. |
+| 3. Hỏi trợ giảng **Snoop** trong khung `Trao đổi` và đọc câu trả lời | `05_tutor_chat.csv` (mỗi lượt hỏi tạo 1 dòng) | `ma_tin`, `ngay_hoc`, `vi_tri_trong_video_giay`, `kenh = video_question`, `kieu = question` hoặc `mention`, `agent_duoc_goi`, `agent_tra_loi`, `cau_hoc_vien_viet`, `cau_ai_tra_loi`, `do_tre_ms` | **Nói được:** mốc video bị vướng, nguyên văn câu hỏi, câu trả lời của Snoop và độ trễ phản hồi. **Không nói được:** người học có đọc hết câu trả lời không, có bấm vào 4 mốc trích dẫn bài giảng (`Phần 1 · 03:27`...) không, và sau lượt hỏi có thật sự hiểu ra hay chưa. |
+| 4. Bạn học AI (Ducky, Naveen, Cụt, Dino) lên tiếng và người học trả lời hoặc gọi `@tên` | `06_ai_classmate_messages.csv` (mỗi lần lời AI hiện ra); `05_tutor_chat.csv` (khi người học trả lời hoặc `@tên`) | `agent`, `loi_ai_ma`, `vi_tri_trong_video_giay` (file 06); `kenh = video_discussion_reply`, `kieu = reply`/`mention`, `dang_tra_loi_loi_ai_ma`, `loi_ai_dang_duoc_tra_loi` (file 05) | **Nói được:** bạn học AI nào phát lời ở giây nào, người học có trả lời lại đúng lời đó hay không. **Không nói được:** người học có nhìn thấy hoặc đọc lời bạn học AI trước khi bỏ qua không; riêng bảng `Ghi chú của Dino` trên bản live chưa tách sự kiện mở/đọc trong data 30/11. |
+| 5. Bôi đen chữ trên slide để bấm hỏi hoặc bấm nút sau câu làm sai | `05_tutor_chat.csv` (ghi chung vào `kenh = video_question`, `kieu = question`, không có cờ riêng cho nút bấm) | `cau_hoc_vien_viet` (chuỗi mẫu `"giải thích giúp mình đoạn này trong bài giảng: ..."` hoặc `"Vì sao mình chọn sai câu này?"`) | **Nói được:** có thể nhận diện câu tự điền qua mẫu chuỗi văn bản. **Không nói được (dễ nói sai):** không có cột `source = button \| typed`, nên nếu không lọc mẫu chuỗi (và các câu chép nguyên gợi ý slide), số liệu sẽ đánh đồng thao tác bấm nút 1 chạm với câu tự gõ chủ động. |
+| 6. Mở **Sổ hiểu bài**, viết lại ý chính bằng lời mình và nhờ Snoop nhận xét | `08_notebook_events.csv` (`so_hieu_bai_opened`, `so_hieu_bai_reviewed`, `so_hieu_bai_nghe_lai`, `so_hieu_bai_closed`, `so_hieu_bai_on_tap_*`, `so_hieu_bai_bang_the_*`); `07_notebook_entries.csv` | `module`, `y_chinh`, `so_y_cua_phan`, `so_y_da_viet`, `che_do`, `hoc_vien_viet`, `snoop_nhan_xet`, `so_lan_nho_nhan_xet`, `so_giay` | **Nói được:** phễu từ mở sổ đến viết, số lần nhờ nhận xét lại và thời lượng mở sổ/nghe lại. **Không nói được:** `07_notebook_entries.csv` chỉ lưu **bản viết cuối cùng**, không lưu lịch sử từng bản nháp nên không thấy rõ bản sửa tiến bộ ra sao; ngoài ra, bản live hiện có thêm mục `Ghi chú của bạn` (ghi chú tự do Snoop không chấm), nút `Thêm thẻ chữ` trong `Bảng thẻ`, nhập giọng nói và `Chuỗi ngày học` nhưng bản xuất data 30/11 chưa ghi các tính năng này. |
 
-**Câu hỏi Snoop và câu trả lời** (ảnh chụp): ![](./img/snoop-1.png)
+**Câu hỏi Snoop và câu trả lời** (ảnh chụp dùng thử thật trên `preclass-online.com`):
 
-Câu trả lời đó có giúp bạn hiểu không, vì sao:
+![](./img/snoop-1.png)
+
+- **Câu đã hỏi:** `@Snoop Trong bài "AI là gì, và vì sao đến giờ mới bùng nổ", sự khác biệt cốt lõi giữa Discriminative AI, Generative AI và Agentic AI là gì, và vì sao Agentic AI cần nhiều bước với công cụ thay vì chỉ sinh nội dung một lượt?`
+- **Nhận xét (có giúp hiểu bài không, vì sao):** Có giúp hiểu nhanh và đúng trọng tâm, vì Snoop tách rõ trục phân biệt ở đầu ra (nhãn/số, nội dung mới, kế hoạch kèm hành động), dùng ví dụ cụ thể về vòng lặp tra giá và đặt vé để giải thích lý do cần gọi công cụ nhiều bước, đồng thời gắn sẵn 4 mốc trích dẫn có thể bấm nghe lại (`Phần 1 · 03:27`, `Phần 1 · 03:37`, `Phần 4 · 00:23`, `Phần 4 · 01:19`). Điểm còn thiếu về mặt sản phẩm là sau câu trả lời này, Snoop không hỏi ngược một câu kiểm tra nhanh để xác nhận người học đã phân biệt được hay chưa.
 
 ## Core Action Card (Bước 2)
 
-**Core job của người học:**
+**Core job của người học:** Nắm được khung khái niệm cốt lõi và tháo gỡ các điểm vướng ngay trước giờ lên lớp, để khi vào lớp thực hành/thảo luận có thể theo kịp và làm bài ngay mà không phải nghe giảng lại từ đầu.
 
-| | Core action (ai · làm gì · với cái gì · thế nào là xong) | Core value event | Vì sao không phải chỉ là thao tác |
-|---|---|---|---|
-| Cả Preclass | | | |
-| Xem video | | | |
-| Trợ giảng AI | | | |
-| Sổ hiểu bài | | | |
+| Phạm vi | Core action (ai, làm gì, với cái gì, thế nào là xong) | Core value event | Vì sao không phải chỉ là thao tác |
+| :--- | :--- | :--- | :--- |
+| **Cả Preclass** | Người học chủ động tiếp thu trọn vẹn nội dung bài giảng trước buổi học (xem hết tối thiểu 1 video với >= 80% thời lượng duy nhất) và kiểm chứng/củng cố hiểu biết qua tương tác sâu (tự đặt câu hỏi tháo vướng với AI hoặc viết lại ý chính trong Sổ hiểu bài). | Hoàn thành ít nhất 1 vòng học cốt lõi trong kỳ: xem >= 80% thời lượng duy nhất của bài giảng kèm ít nhất 1 tương tác tự tạo ý (tự hỏi AI, hỏi đào sâu, hoặc viết/sửa ý trong Sổ hiểu bài). | Mở app (`session_started`) hay mở video (`video_opened`) chỉ là hành động vào cửa; thực tế 40,4% cặp video mở ra không phát giây nào nên thao tác mở không tạo ra hiểu biết. |
+| **Xem video** | Người học phát và theo dõi trọn vẹn một video/slide bài giảng (đạt >= 80% độ dài duy nhất sau khi gộp đoạn trùng, không tính đoạn tua bỏ qua). | Tổng độ dài hợp nhất các đoạn trong `cac_doan_da_xem` chia cho `do_dai_giay` đạt >= 80% trên cặp `(ma_hv, video)`. | `video_opened` xảy ra tự động khi tải trang, còn `video_ended` có thể bị kích hoạt giả bằng cách tua thẳng về cuối (87 cặp trong data sạch có `video_ended` dù xem dưới 80% nội dung). |
+| **Trợ giảng AI** | Người học gặp điểm chưa rõ hoặc bị bạn học AI gợi mở, tự diễn đạt câu hỏi/lập luận bằng lời mình (`tu_hoi`, `hoi_sau`, `neu_y_rieng`) để tháo vướng một khái niệm bài học, và tiếp tục hoàn thành bài học sau đó. | Gửi tin nhắn tự viết có nội dung học tập (loại tin bấm nút mẫu và tin chào cộc lốc), tốt hơn nữa là có chuỗi hỏi đào sâu (`hoi_sau`) hoặc tự nêu lập luận (`neu_y_rieng`) gắn với bài giảng. | "AI đã trả lời" chỉ là output của model. Người học nhắn `"hi"` hoặc bấm nút bôi đen hàng loạt (như `HV0C9965` bấm 72/72 tin mẫu) chưa chứng minh họ đã xử lý thông tin; thậm chí nhắn nhiều lần về cùng một chỗ có thể báo hiệu AI trả lời chưa rõ. |
+| **Sổ hiểu bài** | Người học tự diễn đạt lại một ý chính của bài bằng ngôn ngữ của mình (`>= 15` ký tự), nhận phản hồi từ Snoop và chỉnh sửa/ôn lại để khép kín lỗ hổng hiểu biết. | Có dòng viết thật trong `07_notebook_entries.csv` (`hoc_vien_viet` không rỗng) và đạt vòng chỉnh sửa sau phản hồi (`so_lan_nho_nhan_xet >= 2`) hoặc hoàn thành lượt ôn (`che_do = on_tap`). | Mở tab (`so_hieu_bai_opened`) chỉ là xem thử giao diện: trong 112 học viên thật mở sổ từ 17/11, có tới 88 người (78,6%) rời đi mà không viết bất kỳ ý nào. |
 
 ## Kết luận nhịp (Bước 3)
 
-> Với người học Preclass, core action … thường xảy ra …, vì …. Vì vậy nhịp đo hợp là …, không phải ….
+> Với người học Preclass, core action chuẩn bị bài trước buổi lớp thường xảy ra theo đợt gắn với lịch buổi học trong tuần (cao điểm từ thứ Hai đến thứ Sáu, cách nhau 1-4 ngày giữa các đợt học), vì nội dung Preclass được mở và yêu cầu chuẩn bị theo từng ngày học (`ngay_hoc`) của khoá chứ không phải thói quen tiêu thụ nội dung hằng ngày độc lập. Vì vậy nhịp đo hợp là **theo tuần (Weekly / WAU và Cohort Retention theo tuần)** kết hợp theo dõi **theo tiến độ ngày học (`ngay_hoc`)**, không phải **DAU hằng ngày**.
 
-**Quan sát từ `02_app_sessions.csv`:**
+**Quan sát từ `02_app_sessions.csv` và `04_video_events.csv` (tập học viên đã lọc tài khoản nội bộ/test):**
+
+- **Phân bố theo thứ trong tuần (`02_app_sessions.csv`, 5.268 dòng / 600 học viên sạch):** Lượng truy cập dồn mạnh vào ngày học trong tuần, cao nhất là **thứ Hai (1.149)**, **thứ Sáu (952)** và **thứ Ba (859)**, giảm sâu vào cuối tuần (**thứ Bảy 418**, **Chủ Nhật 610**).
+- **Khung giờ học sát giờ lên lớp và tối hôm trước:** Ba đỉnh giờ rõ rệt là **9h sáng (941 sự kiện)**, **14h chiều (519)** và **22h tối (320)**, cho thấy học viên chủ yếu học Preclass vào tối hôm trước hoặc sát giờ vào ca học sáng/chiều.
+- **Nội dung `ngay_hoc` chạy theo làn sóng lịch học (`04_video_events.csv`, lớp `AI20K Level 3-4`):**
+  - `ngay_hoc 1` và `2` đạt đỉnh vào **thứ Hai 09/11** (383 và 250 lượt mở); `ngay_hoc 4` đỉnh **10/11** (188); `ngay_hoc 3` đỉnh **11/11** (227); `ngay_hoc 5` đỉnh **12/11** (227); `ngay_hoc 6` đỉnh **13/11** (260); `ngay_hoc 8` đỉnh **thứ Hai 16/11** (330); `ngay_hoc 9` đỉnh **17/11** (200).
+  - Sau ngày 18/11, số người hoạt động giảm mạnh xuống 32-53 người/ngày, rồi xuất hiện một đợt sóng thứ hai vào **thứ Sáu 27/11** (114 người hoạt động, 281 lượt mở `ngay_hoc 1` từ 75 người, trong đó 36 người lần đầu vào app).
+- **Khoảng cách giữa hai ngày hoạt động liên tiếp:** Trên 1.490 khoảng nghỉ giữa hai lần quay lại của học viên sạch, trung vị là **1 ngày**, phân vị 75% là **4 ngày**, và **86,6%** lượt quay lại xảy ra trong vòng **<= 7 ngày**. Nếu dùng DAU, học viên chỉ vào học đúng 2-3 buổi/tuần trước giờ lên lớp sẽ bị đánh giá sai là bỏ app, trong khi nhịp tuần (7 ngày) phản ánh đúng chu kỳ quay lại thật.

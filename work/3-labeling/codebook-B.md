@@ -1,9 +1,18 @@
-# Bộ nhãn B · Người học cần gì khi nhắn AI
+# Bộ nhãn B: Người học cần gì khi nhắn AI
 
-Cách lấy 50 tin (đã lọc gì, chọn ngẫu nhiên thế nào):
+**Cách lấy 50 tin:** Từ tập `05_tutor_chat.csv` đã lọc bỏ 80 tài khoản không phải người học (`dev`, `labcoach-k3`, `(không ghi)`, `HVFF9D40`), còn lại **2.033 tin sạch**; lấy mẫu ngẫu nhiên không hoàn lại **50 tin** bằng Python `random.Random(42).sample(...)` (đọc kèm ngữ cảnh `loi_ai_dang_duoc_tra_loi` và `tin_truoc` trong vòng 45 phút cùng video).
 
 | Nhãn | Định nghĩa (1 câu) | Ví dụ 1 (mã tin) | Ví dụ 2 (mã tin) | Dễ nhầm với nhãn nào, phân biệt thế nào |
-|---|---|---|---|---|
-| | | | | |
+| :--- | :--- | :---: | :---: | :--- |
+| `giai_thich_khai_niem` | Cần giải thích định nghĩa, thuật ngữ, công thức hoặc cơ chế xuất hiện trực tiếp trong nội dung bài giảng/slide. | `T01671` | `T01679` | Dễ nhầm với `dien_giai_vi_du`: nếu hỏi lần đầu về một khái niệm/câu trên slide là `giai_thich_khai_niem`; chỉ chọn `dien_giai_vi_du` khi người học nói chưa hiểu và đòi giảng dễ hiểu hơn hoặc xin ví dụ minh hoạ. |
+| `dien_giai_vi_du` | Đã nghe giảng hoặc đọc câu trả lời trước nhưng vẫn mơ hồ, cần AI diễn giải lại đơn giản hơn, chi tiết hơn hoặc cho ví dụ cụ thể. | `T00574` | `T01728` | Dễ nhầm với `giai_thich_khai_niem` và `tom_tat_dinh_huong`: dựa vào yêu cầu về **cách trình bày** ("dễ hiểu hơn", "chi tiết hơn", "cho ví dụ") thay vì hỏi tên khái niệm mới hay tóm tắt cả bài. |
+| `kiem_chung_hieu_biet` | Đưa ra cách hiểu, phép ví von, lập luận hoặc câu trả lời của riêng mình (kể cả khi đáp lại bạn học AI) để đối chiếu xem có đúng không. | `T01681` | `T00662` | Dễ nhầm với `giai_thich_khai_niem`: chọn `kiem_chung_hieu_biet` khi người học **tự phát biểu một mệnh đề/giả định** ("có thể ví...?", "...đúng không?", "mình nghĩ là...") thay vì hỏi mở "X là gì?". |
+| `chua_bai_tap` | Cần giải thích lý do làm sai quiz, đối chiếu đáp án câu hỏi giữa bài/cuối ngày hoặc tháo vướng khi làm bài tập/mini lab. | `T00635` | `T01311` | Dễ nhầm với `giai_thich_khai_niem`: nếu gắn trực tiếp với một câu hỏi trắc nghiệm/bài làm (đáp án A/B/C/D, "vì sao chọn sai", thiếu thông tin đề) thì là `chua_bai_tap`. |
+| `tom_tat_dinh_huong` | Muốn tóm tắt nội dung, xem tổng quan video hoặc hỏi hôm nay bài học nói về chủ đề gì để định hướng trước/trong khi học. | `T00020` | `T00236` | Dễ nhầm với `giai_thich_khai_niem`: `tom_tat_dinh_huong` hỏi ở cấp **toàn bộ video/buổi học** ("bài này giảng gì", "tóm tắt bài"), không đi vào một thuật ngữ cụ thể. |
+| `ung_dung_mo_rong` | Hỏi tình huống thực tế/ngoại lệ biên vượt ra ngoài slide, mở rộng kiến thức liên quan hoặc nhờ mô phỏng/soạn câu hỏi luyện tập chuẩn bị lên lớp. | `T02006` | `T01278` | Dễ nhầm với `kiem_chung_hieu_biet`: chọn `ung_dung_mo_rong` khi trọng tâm là **áp dụng ngoài slide, tình huống biên hoặc thực hành/mô phỏng** (`T00473`, `T02141`), không chỉ xác nhận định nghĩa trong bài. |
+| `thu_he_thong_xa_giao` | Chưa có nhu cầu học tập cụ thể: chào hỏi mở đầu, gõ phím thử phản ứng AI, nói chuyện phiếm hoặc thử phá hệ thống. | `T00724` | `T00275` | Dễ nhầm với `khac`: tin hoàn toàn xã giao, vô nghĩa hoặc đùa/thử phản ứng AI (`T00105`, `T00594`) vào `thu_he_thong_xa_giao`; chỉ đưa vào `khac` các câu hỏi có ý định rõ về vận hành lớp/điểm số/tài khoản ngoài nội dung học. |
+| `khac` | Nhu cầu thật nhưng không thuộc 7 nhóm trên (ví dụ hỏi về điểm số, lịch lớp, tài khoản, lỗi kỹ thuật nền tảng). | `T00850` | *(chỉ 1 tin trong mẫu 50)* | Phân biệt với `thu_he_thong_xa_giao`: có đối tượng câu hỏi liên quan lớp học/điểm số (`T00850`), không phải chào hỏi hay chuỗi gõ phím ngẫu nhiên. |
 
-Nhãn "khác" chiếm bao nhiêu % trong 50 tin:
+**Phân bố 50 tin mẫu (`seed = 42`):** `giai_thich_khai_niem` 15 tin (30%), `thu_he_thong_xa_giao` 12 tin (24%), `kiem_chung_hieu_biet` 6 tin (12%), `tom_tat_dinh_huong` 5 tin (10%), `ung_dung_mo_rong` 5 tin (10%), `chua_bai_tap` 4 tin (8%), `dien_giai_vi_du` 2 tin (4%), `khac` 1 tin (**2%**, đạt chuẩn < 10%).
+
+**Giá trị hành động cho đội sản phẩm:** Mỗi nhãn dẫn thẳng tới một quyết định thiết kế rõ ràng (ví dụ: `giai_thich_khai_niem` cao cho thấy cần chú thích thuật ngữ ngay trên slide; `thu_he_thong_xa_giao` chiếm tới 24% cho thấy cần thẻ câu hỏi gợi ý đầu phiên để giảm tin `"hi"` rỗng; `tom_tat_dinh_huong` 10% gợi ý đặt khung "3 ý chính" ngay đầu video).
