@@ -14,6 +14,7 @@ Chạy từ thư mục gốc repo:
 """
 import collections
 import csv
+import datetime
 import json
 import pathlib
 import sys
@@ -60,6 +61,208 @@ def heatmap_data():
     return grid, total
 
 
+# ---------------- xu hướng theo ngày / tuần (tính từ data gốc) ----------------
+WEEKS = ["05/10", "12/10", "19/10", "26/10", "02/11", "09/11", "16/11", "23/11", "30/11"]
+
+
+def _clean_rows(fname, bad):
+    for r in csv.DictReader(open(ROOT / "data" / fname, encoding="utf-8-sig")):
+        if r["ma_hv"] in bad:
+            continue
+        t = r.get("thoi_diem_vn") or r.get("tao_luc_vn") or ""
+        if "2026-10-06" <= t[:10] <= "2026-11-30":
+            yield r, t[:10]
+
+
+def _week(d):
+    day = datetime.date.fromisoformat(d)
+    mon = day - datetime.timedelta(days=day.weekday())
+    return mon.strftime("%d/%m")
+
+
+def trend_data():
+    learners = {r["ma_hv"]: r["nhom_lop"] for r in csv.DictReader(
+        open(ROOT / "data/01_learners.csv", encoding="utf-8-sig"))}
+    bad = {k for k, v in learners.items() if v in {"dev", "labcoach-k3", "(không ghi)"}} | {"HVFF9D40"}
+    btn_prefix = ("giải thích giúp mình đoạn này trong bài giảng", "vì sao mình chọn sai câu này")
+
+    daily = collections.defaultdict(set)
+    wk_active = collections.defaultdict(set)
+    wk_video = collections.defaultdict(set)
+    wk_ai = collections.defaultdict(set)
+    wk_nb = collections.defaultdict(set)
+    wk_hours = collections.Counter()
+    wk_typed = collections.Counter()
+    wk_btn = collections.Counter()
+    tot = {"video": [set(), 0], "ai": [set(), 0], "nb": [set(), 0]}
+
+    for f in ["02_app_sessions.csv", "04_video_events.csv", "05_tutor_chat.csv",
+              "06_ai_classmate_messages.csv", "07_notebook_entries.csv", "08_notebook_events.csv"]:
+        for r, d in _clean_rows(f, bad):
+            u, w = r["ma_hv"], _week(d)
+            daily[d].add(u)
+            wk_active[w].add(u)
+            if f.startswith("04") and r["cac_doan_da_xem"]:
+                secs = 0.0
+                for part in r["cac_doan_da_xem"].split(";"):
+                    a, _, b = part.partition("-")
+                    try:
+                        secs += max(float(b) - float(a), 0)
+                    except ValueError:
+                        pass
+                if secs > 0:
+                    wk_video[w].add(u)
+                    wk_hours[w] += secs / 3600
+                    tot["video"][0].add(u)
+                    tot["video"][1] += 1
+            elif f.startswith("05"):
+                if r["cau_hoc_vien_viet"].strip().lower().startswith(btn_prefix):
+                    wk_btn[w] += 1
+                else:
+                    wk_typed[w] += 1
+                    wk_ai[w].add(u)
+                    tot["ai"][0].add(u)
+                tot["ai"][1] += 1
+            elif f.startswith("07") or f.startswith("08"):
+                wk_nb[w].add(u)
+                tot["nb"][0].add(u)
+                tot["nb"][1] += 1
+
+    days = []
+    d = datetime.date(2026, 10, 6)
+    while d <= datetime.date(2026, 11, 30):
+        days.append(d.isoformat())
+        d += datetime.timedelta(days=1)
+    n_active = len(set().union(*daily.values()))
+    return {
+        "days": days,
+        "dau": [len(daily[x]) for x in days],
+        "wk_active": [len(wk_active[w]) for w in WEEKS],
+        "wk_video": [len(wk_video[w]) for w in WEEKS],
+        "wk_ai": [len(wk_ai[w]) for w in WEEKS],
+        "wk_nb": [len(wk_nb[w]) for w in WEEKS],
+        "wk_hours": [round(wk_hours[w], 1) for w in WEEKS],
+        "wk_typed": [wk_typed[w] for w in WEEKS],
+        "wk_btn": [wk_btn[w] for w in WEEKS],
+        "tot": {k: (len(v[0]), v[1]) for k, v in tot.items()},
+        "n_active": n_active,
+    }
+
+
+def svg_daily(t):
+    days, vals = t["days"], t["dau"]
+    X0, X1, Y0, Y1 = 44, 1060, 24, 230
+    vmax = 250
+
+    def X(i): return X0 + (X1 - X0) * i / (len(days) - 1)
+
+    def Y(v): return Y1 - (Y1 - Y0) * v / vmax
+    o = ['<svg viewBox="0 0 1080 270" class="chart">']
+    for v in range(0, vmax + 1, 50):
+        o.append(f'<line x1="{X0}" x2="{X1}" y1="{Y(v)}" y2="{Y(v)}" class="grid"/>')
+        o.append(f'<text x="{X0 - 10}" y="{Y(v) + 4}" text-anchor="end" class="ax">{v}</text>')
+    # mốc sự kiện
+    for dstr, label in (("2026-11-17", "17/11 · ra mắt Sổ hiểu bài"), ("2026-11-27", "27/11 · đợt học viên mới")):
+        i = days.index(dstr)
+        o.append(f'<line x1="{X(i):.1f}" x2="{X(i):.1f}" y1="{Y0}" y2="{Y1}" stroke="{AMBER}" stroke-dasharray="4 4" stroke-width="1.5"/>')
+        o.append(f'<text x="{X(i) - 6:.1f}" y="{Y0 + 12}" text-anchor="end" font-size="12" font-weight="600" fill="{AMBER}">{label}</text>')
+    line = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals))
+    o.append('<defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0D9488" stop-opacity=".25"/><stop offset="1" stop-color="#0D9488" stop-opacity="0"/></linearGradient></defs>')
+    o.append(f'<polygon points="{X(0)},{Y(0)} {line} {X(len(vals) - 1)},{Y(0)}" fill="url(#g2)"/>')
+    o.append(f'<polyline points="{line}" fill="none" stroke="{TEAL}" stroke-width="2.5" stroke-linejoin="round" class="draw" pathLength="1"/>')
+    for i, (dstr, v) in enumerate(zip(days, vals)):
+        lab = f"{dstr[8:]}/{dstr[5:7]}"
+        o.append(f'<rect x="{X(i) - 9:.1f}" y="{Y0}" width="18" height="{Y1 - Y0}" fill="transparent" data-tip="{lab}: <b>{v}</b> người hoạt động"/>')
+    for dstr in ("2026-10-06", "2026-10-13", "2026-10-20", "2026-10-27", "2026-11-03", "2026-11-10", "2026-11-17", "2026-11-24", "2026-11-30"):
+        i = days.index(dstr)
+        o.append(f'<text x="{X(i):.1f}" y="{Y1 + 22}" text-anchor="middle" class="ax">{dstr[8:]}/{dstr[5:7]}</text>')
+    peak = max(range(len(vals)), key=lambda i: vals[i])
+    o.append(f'<circle cx="{X(peak):.1f}" cy="{Y(vals[peak]):.1f}" r="5" fill="{TEAL}"/>')
+    o.append(f'<text x="{X(peak) - 8:.1f}" y="{Y(vals[peak]) + 4:.1f}" text-anchor="end" font-size="13" font-weight="800" fill="{TEAL_D}">{vals[peak]} người · {days[peak][8:]}/{days[peak][5:7]}</text>')
+    o.append('</svg>')
+    return "".join(o)
+
+
+def svg_weekly_lines(t):
+    series = [("Xem video", t["wk_video"], TEAL), ("Tự hỏi AI", t["wk_ai"], AMBER), ("Sổ hiểu bài", t["wk_nb"], "#6366F1")]
+    X0, X1, Y0, Y1 = 44, 640, 20, 250
+    vmax = 300
+    n = len(WEEKS)
+
+    def X(i): return X0 + (X1 - X0) * i / (n - 1)
+
+    def Y(v): return Y1 - (Y1 - Y0) * v / vmax
+    o = ['<svg viewBox="0 0 660 290" class="chart">']
+    for v in range(0, vmax + 1, 100):
+        o.append(f'<line x1="{X0}" x2="{X1}" y1="{Y(v)}" y2="{Y(v)}" class="grid"/>')
+        o.append(f'<text x="{X0 - 10}" y="{Y(v) + 4}" text-anchor="end" class="ax">{v}</text>')
+    for i, w in enumerate(WEEKS):
+        o.append(f'<text x="{X(i):.1f}" y="{Y1 + 22}" text-anchor="middle" class="ax">{w}</text>')
+    o.append(f'<rect x="{X(n - 2):.1f}" y="{Y0}" width="{X(n - 1) - X(n - 2):.1f}" height="{Y1 - Y0}" fill="#F1F4F8"/>')
+    o.append(f'<text x="{X(n - 1) - 4:.1f}" y="{Y0 + 14}" text-anchor="end" font-size="11" fill="{MUTED}">tuần 30/11 chỉ 1 ngày</text>')
+    for name, vals, col in series:
+        solid = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals[:-1]))
+        o.append(f'<polyline points="{solid}" fill="none" stroke="{col}" stroke-width="2.5" stroke-linejoin="round"/>')
+        o.append(f'<line x1="{X(n - 2):.1f}" y1="{Y(vals[-2]):.1f}" x2="{X(n - 1):.1f}" y2="{Y(vals[-1]):.1f}" stroke="{col}" stroke-width="2.5" stroke-dasharray="5 5"/>')
+        for i, v in enumerate(vals):
+            o.append(f'<circle cx="{X(i):.1f}" cy="{Y(v):.1f}" r="4.5" fill="#fff" stroke="{col}" stroke-width="2.5" data-tip="{name} · tuần {WEEKS[i]}: <b>{v}</b> người"/>')
+    nb_start = WEEKS.index("16/11")
+    o.append(f'<line x1="{X(nb_start):.1f}" x2="{X(nb_start):.1f}" y1="{Y0}" y2="{Y1}" stroke="#6366F1" stroke-dasharray="3 4"/>')
+    o.append(f'<text x="{X(nb_start) - 6:.1f}" y="{Y0 + 14}" text-anchor="end" font-size="11" fill="#6366F1">Sổ ra mắt</text>')
+    o.append('</svg>')
+    return "".join(o)
+
+
+def svg_weekly_hours(t):
+    hrs, viewers = t["wk_hours"], t["wk_video"]
+    X0, X1, Y0, Y1 = 20, 1060, 28, 220
+    n = len(WEEKS)
+    step = (X1 - X0) / n
+    hmax = max(hrs) * 1.15
+
+    def Y(v): return Y1 - (Y1 - Y0) * v / hmax
+    o = ['<svg viewBox="0 0 1080 270" class="chart">']
+    o.append(f'<line x1="{X0}" x2="{X1}" y1="{Y1}" y2="{Y1}" class="grid"/>')
+    for i, w in enumerate(WEEKS):
+        cx = X0 + step * i + step / 2
+        bw = step * 0.56
+        col = GREY if i == n - 1 else TEAL
+        o.append(f'<rect x="{cx - bw / 2:.1f}" y="{Y(hrs[i]):.1f}" width="{bw:.1f}" height="{Y1 - Y(hrs[i]):.1f}" rx="6" fill="{col}" data-tip="Tuần {w}: <b>{vn(hrs[i])} giờ</b> video đã phát · {viewers[i]} người xem"/>')
+        o.append(f'<text x="{cx:.1f}" y="{Y(hrs[i]) - 8:.1f}" text-anchor="middle" font-size="12" font-weight="700" fill="{INK}">{vn(hrs[i])}h</text>')
+        o.append(f'<text x="{cx:.1f}" y="{Y1 + 20}" text-anchor="middle" class="ax">{w}</text>')
+        o.append(f'<text x="{cx:.1f}" y="{Y1 + 36}" text-anchor="middle" font-size="11" fill="{MUTED}">{viewers[i]} người</text>')
+    o.append('</svg>')
+    return "".join(o)
+
+
+def svg_weekly_msgs(t):
+    typed, btn = t["wk_typed"], t["wk_btn"]
+    X0, X1, Y0, Y1 = 44, 1060, 20, 220
+    n = len(WEEKS)
+    step = (X1 - X0) / n
+    vmax = max(a + b for a, b in zip(typed, btn)) * 1.15
+
+    def Y(v): return Y1 - (Y1 - Y0) * v / vmax
+    o = ['<svg viewBox="0 0 1080 260" class="chart">']
+    o.append(f'<line x1="{X0}" x2="{X1}" y1="{Y1}" y2="{Y1}" class="grid"/>')
+    for i, w in enumerate(WEEKS):
+        cx = X0 + step * i + step / 2
+        bw = step * 0.5
+        a, b = typed[i], btn[i]
+        share = b / (a + b) * 100 if a + b else 0
+        tip = f"Tuần {w}: <b>{a}</b> tin tự viết · <b>{b}</b> tin bấm nút ({share:.0f}%)"
+        o.append(f'<g data-tip="{tip}"><rect x="{cx - bw / 2:.1f}" y="{Y(a):.1f}" width="{bw:.1f}" height="{Y1 - Y(a):.1f}" fill="{TEAL}" rx="3"/>')
+        o.append(f'<rect x="{cx - bw / 2:.1f}" y="{Y(a + b):.1f}" width="{bw:.1f}" height="{Y(a) - Y(a + b):.1f}" fill="{AMBER_L}" rx="3"/></g>')
+        if a + b >= 20:
+            o.append(f'<text x="{cx:.1f}" y="{Y(a + b) - 8:.1f}" text-anchor="middle" font-size="12" font-weight="700" fill="{INK}">{a + b}</text>')
+            o.append(f'<text x="{cx + bw / 2 + 6:.1f}" y="{Y(a + b) + 12:.1f}" font-size="12" font-weight="600" fill="{AMBER}">{share:.0f}% nút</text>')
+        elif a + b:
+            o.append(f'<text x="{cx:.1f}" y="{Y(a + b) - 8:.1f}" text-anchor="middle" font-size="12" fill="{MUTED}">{a + b}</text>')
+        o.append(f'<text x="{cx:.1f}" y="{Y1 + 20}" text-anchor="middle" class="ax">{w}</text>')
+    o.append('</svg>')
+    return "".join(o)
+
+
 # ---------------- thành phần ----------------
 def bar_rows(rows, maxv, name_w=150):
     """rows: (tên, giá trị %, số đếm hoặc None, màu)."""
@@ -103,7 +306,7 @@ def svg_dropoff():
     line = " ".join(f"{X(p):.1f},{Y(v):.1f}" for p, v in pts)
     o.append('<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0D9488" stop-opacity=".28"/><stop offset="1" stop-color="#0D9488" stop-opacity="0"/></linearGradient></defs>')
     o.append(f'<polygon points="{X(0)},{Y(0)} {line} {X(95):.1f},{Y(0)}" fill="url(#g1)"/>')
-    o.append(f'<polyline points="{line}" fill="none" stroke="{TEAL}" stroke-width="3" stroke-linejoin="round" class="draw"/>')
+    o.append(f'<polyline points="{line}" fill="none" stroke="{TEAL}" stroke-width="3" stroke-linejoin="round" class="draw" pathLength="1"/>')
     for p, v in pts[1:]:
         o.append(f'<circle cx="{X(p):.1f}" cy="{Y(v):.1f}" r="5" fill="#fff" stroke="{TEAL}" stroke-width="2.5" data-tip="Mốc {vn(p)}% video: còn <b>{vn(v)}%</b> lượt xem"/>')
     o.append(f'<rect x="{X(0) - 2}" y="{Y(100)}" width="8" height="{Y(59.6) - Y(100):.1f}" rx="4" fill="{AMBER}"/>')
@@ -173,6 +376,9 @@ def page(pid, title, sub, body):
 def build():
     grid, total = heatmap_data()
     assert total == 1272, total  # khớp số đã báo cáo ở Chặng 2
+    t = trend_data()
+    assert t['n_active'] == 588, t['n_active']  # khớp mẫu số N2
+    tv, ta, tn = t['tot']['video'], t['tot']['ai'], t['tot']['nb']
 
     # ----- Tổng quan -----
     kpis = "".join([
@@ -206,6 +412,18 @@ def build():
   </div>
   <h2 class="sh">6 chỉ số chính <span>bấm vào thẻ để xem chi tiết</span></h2>
   <div class="g3">{kpis}</div>
+  <h2 class="sh">Xu hướng <span>rê chuột để xem số từng ngày, từng tuần</span></h2>
+  <div class="card" style="margin-bottom:20px"><div class="ct">Người hoạt động mỗi ngày</div><div class="cs">Học viên sạch có ít nhất 1 dấu vết ở bất kỳ file nào · 06/10–30/11 · tổng {t['n_active']} người</div>{svg_daily(t)}</div>
+  <div class="g21">
+    <div class="card"><div class="ct">Số người dùng từng tính năng mỗi tuần</div><div class="cs"><span class="lg" style="background:{TEAL}"></span>Xem video (phát &gt;0s) <span class="lg" style="background:{AMBER}"></span>Tự hỏi AI (không tính nút) <span class="lg" style="background:#6366F1"></span>Sổ hiểu bài (mở hoặc viết)</div>{svg_weekly_lines(t)}</div>
+    <div class="card"><div class="ct">Mức dùng từng tính năng · cả giai đoạn</div><div class="cs">% trên {t['n_active']} người hoạt động 06/10–30/11</div>
+      <table class="tbl usage"><thead><tr><th>Tính năng</th><th>Người dùng</th><th>% hoạt động</th><th>Thao tác</th></tr></thead><tbody>
+      <tr><th>Xem video (phát &gt;0s)</th><td><b>{vn(tv[0])}</b></td><td>{vn(tv[0] / t['n_active'] * 100)}%</td><td>{vn(tv[1])}</td></tr>
+      <tr><th>Tự hỏi AI</th><td><b>{vn(ta[0])}</b></td><td>{vn(ta[0] / t['n_active'] * 100)}%</td><td>{vn(ta[1])}</td></tr>
+      <tr><th>Sổ hiểu bài</th><td><b>{vn(tn[0])}</b></td><td>{vn(tn[0] / t['n_active'] * 100)}%</td><td>{vn(tn[1])}</td></tr>
+      </tbody></table>
+      <div class="note">Thao tác: video = số lần ghi có đoạn phát mới (file 04); AI = số tin đã gửi, gồm cả tin bấm nút (file 05); Sổ = số dòng ở file 07 và 08. Sổ chỉ có từ 17/11 nên % của Sổ tính trên cả giai đoạn sẽ thấp hơn thực tế.</div></div>
+  </div>
   <h2 class="sh">3 phát hiện</h2>
   <div class="g3">{ins_html}</div>"""
 
@@ -222,6 +440,9 @@ def build():
     <div class="card"><div class="ct">Cách đo "xem hết" đổi số ra sao</div><div class="cs">Ngã rẽ N3 · % trên 4.926 lượt xem</div>{methods}
       <div class="note">Nhóm chọn <b>gộp đoạn đã xem, ≥80% độ dài</b>: không đếm trùng đoạn xem lại (cộng thẳng cho 948 lượt vượt 100%), và không bị lừa khi tua thẳng tới cuối video.</div></div>
   </div>"""
+
+    video += f"""
+  <div class="card" style="margin-top:20px"><div class="ct">Giờ video đã phát mỗi tuần</div><div class="cs">Tổng độ dài các đoạn đã phát (tính cả đoạn xem lại) · dưới mỗi cột: số người có phát &gt;0s · tuần 30/11 chỉ có 1 ngày</div>{svg_weekly_hours(t)}</div>"""
 
     # ----- Trợ giảng AI -----
     icap = [("Không về bài", 12.0, GREY, INK), ("Bị động", 37.7, AMBER_L, INK), ("Chủ động", 30.3, TEAL_L, INK),
@@ -248,6 +469,9 @@ def build():
       <div class="sub2">Theo nhãn</div>{labels_a}</div>
   </div>
   <div class="card"><div class="ct">Người học cần gì khi nhắn AI?</div><div class="cs">Bộ nhãn B, cùng 300 tin · nhãn "Khác" dưới 10%</div><div class="cols2"><div>{needs}</div><div class="note big">Gần <b>một nửa</b> số tin là xin giải thích khái niệm đã có trong bài. Làm tốt việc này ngay trên slide (giải thích tại chỗ, ví dụ thứ hai) có lợi hơn thêm tính năng mới.</div></div></div>"""
+
+    ai += f"""
+  <div class="card" style="margin-top:20px"><div class="ct">Số tin nhắn AI mỗi tuần</div><div class="cs"><span class="lg" style="background:{TEAL}"></span>Tin tự viết <span class="lg" style="background:{AMBER_L}"></span>Tin do bấm nút tự điền · tin có thời điểm trong 06/10–30/11</div>{svg_weekly_msgs(t)}</div>"""
 
     # ----- Sổ hiểu bài -----
     funnel = [("Hoạt động từ 17/11", 313, 100.0, GREY, ""), ("Mở tab Sổ", 112, 35.8, TEAL_L, "35,8%"),
@@ -498,6 +722,9 @@ svg.hm .ax{font-size:13px}
 .tbl tbody th{text-align:left;font-weight:500;color:var(--ink2);padding:11px 8px 11px 0;white-space:nowrap}
 .tbl td{padding:11px 8px;border-top:1px solid var(--line);white-space:nowrap}
 .tbl tbody tr:first-child td,.tbl tbody tr:first-child th{border-top:0}
+.tbl.usage td,.tbl.usage th{padding:13px 8px}
+.tbl.usage td{text-align:right}
+.tbl.usage thead th:not(:first-child){text-align:right}
 .tbl.defs th,.tbl.defs td{padding:12px 14px;vertical-align:top}
 .tbl.defs tbody th{font-weight:700;width:200px}
 .tbl.defs td:last-child{color:var(--muted);width:280px}
@@ -535,7 +762,7 @@ svg .grid{stroke:#EDF1F5}
 svg .cell{transition:opacity .15s}
 svg .cell:hover{opacity:.75;stroke:#0B1220;stroke-width:1.5}
 svg [data-tip]{cursor:default}
-.draw{stroke-dasharray:1400;stroke-dashoffset:1400}
+.draw{stroke-dasharray:1;stroke-dashoffset:1}
 .page.on .draw,body.print .draw{animation:draw 1.2s ease forwards}
 @keyframes draw{to{stroke-dashoffset:0}}
 
